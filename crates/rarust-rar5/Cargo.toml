@@ -1,0 +1,21 @@
+[package]
+name = "rarust-rar5"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+aes.workspace = true
+cbc.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+blake2s_simd.workspace = true
+crc32fast.workspace = true
+crc-turbo.workspace = true
+reedsolomon-rs.workspace = true
+getrandom.workspace = true
+thiserror.workspace = true
+unrar-rs.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

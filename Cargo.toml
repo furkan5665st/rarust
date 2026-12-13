@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rarust-rar5",
+    "crates/rarust-core",
+    "crates/rarust-sfx",
+    "crates/rarust-cli",
+    "crates/rarust-gui",
+    "crates/rarust-setup",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[workspace.dependencies]
+rarust-rar5 = { path = "crates/rarust-rar5" }
+rarust-core = { path = "crates/rarust-core" }
+rarust-cli = { path = "crates/rarust-cli" }
+
+# Archive formats & compression
+unrar-rs = { version = "0.16.11", default-features = false, features = ["crypto-rust"] }
+zip = { version = "9.9.0", default-features = false, features = ["aes-crypto", "bzip2", "deflate64", "deflate-flate2-zlib-rs", "lzma", "ppmd", "time", "zstd", "xz"] }
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["aes256", "bzip2", "compress", "ppmd", "util", "deflate"] }
+tar = "0.4.46"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+bzip2 = "0.6.1"
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "encoder", "optimization", "lzip", "xz"] }
+zstd = "0.14.5"
+ruzstd = "0.9.1"
+cab = "0.6.0"
+delharc = "0.8.0"
+unarj-rs = "0.2.1"
+iso9660 = "0.1.1"
+uuencoding = "0.3.1"
+
+# Crypto, checksums, ECC
+aes = "0.9.4"
+cbc = "0.2.1"
+aes-gcm = "0.11.1"
+hmac = "0.13.0"
+pbkdf2 = "0.13.0"
+sha2 = "0.11.3"
+blake2s_simd = "1.0.3"
+crc32fast = "1.5.6"
+crc-turbo = "1.11"
+reedsolomon-rs = "0.6.0"
+getrandom = "0.4"
+
+# Utilities & OS integration
+rayon = "1.12.0"
+encoding_rs = "0.8.44"
+chrono = { version = "0.4.45", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+globset = "0.4.22"
+sysinfo = "0.40.5"
+rfd = "0.18.0"
+trash = "5.4.0"
+winreg = "0.56.0"
+arboard = "3.7.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "ico", "gif"] }
+thiserror = "2.0"
+anyhow = "1.0"
+walkdir = "2.5"
+tempfile = "3.15"
+
+# GUI
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "system_fonts", "clipboard", "links", "accesskit"] }
+egui = "0.38.0"
+egui_extras = { version = "0.38.0", features = ["image"] }

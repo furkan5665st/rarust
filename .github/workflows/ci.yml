@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Zero Rust Comments & Trademark Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero Rust comments in crates/
+        run: |
+          if rg -n --glob '*.rs' '(^|\s)(/{2,}|/\*)' crates; then
+            echo "::error::Rust comments found in crates/ (forbidden by repository policy)"
+            exit 1
+          fi
+          echo "Verified 0 Rust comments across crates/**/*.rs"
+      - name: Verify zero forbidden trademark references
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+
+          terms = [bytes.fromhex(h).decode("ascii") for h in ("77696e726172", "7261726c6162", "726f7368616c", "657567656e65")]
+          pat = re.compile("|".join(terms), re.IGNORECASE)
+          files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          hits = []
+          for raw in files:
+              if not raw:
+                  continue
+              path = raw.decode("utf-8", errors="replace")
+              with open(path, "rb") as fh:
+                  text = fh.read().decode("utf-8", errors="ignore")
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  if pat.search(line):
+                      hits.append(f"{path}:{lineno}: {line.strip()[:140]}")
+          if hits:
+              print("Forbidden trademark reference(s) found:")
+              for h in hits:
+                  print(f"  {h}")
+              sys.exit(1)
+          print(f"Verified 0 forbidden references across {len([f for f in files if f])} tracked files.")
+          PY
+
+  linux:
+    name: Linux (ubuntu-latest)
+    needs: lint
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI, font, and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libx11-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libfontconfig1-dev \
+            libwayland-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            dpkg
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build SFX stub for core integration tests
+        run: cargo build -p rarust-sfx --locked
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Build and package Linux release binaries
+        run: |
+          cargo build --release --locked -p rarust-cli -p rarust-sfx -p rarust-gui
+          python3 packaging/linux/package_linux.py \
+            --bin-dir target/release \
+            --dist-dir dist \
+            --version 1.0.0 \
+            --arch amd64
+          file target/release/RaRust target/release/rarust-cli target/release/rarust-sfx
+          tar -tzf dist/RaRust-linux-x86_64.tar.gz
+          dpkg-deb --info dist/RaRust-linux-x86_64.deb
+          dpkg-deb --contents dist/RaRust-linux-x86_64.deb
+
+      - name: Run Linux CLI, SFX, and headless shell integration smoke checks
+        run: |
+          set -euo pipefail
+          TMP_SANDBOX=$(mktemp -d)
+          trap 'rm -rf "$TMP_SANDBOX"' EXIT
+          export HOME="$TMP_SANDBOX/home"
+          export XDG_DATA_HOME="$TMP_SANDBOX/xdg_data"
+          export XDG_CONFIG_HOME="$TMP_SANDBOX/xdg_config"
+          mkdir -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$TMP_SANDBOX/work"
+
+          printf 'RaRust Linux CI smoke payload\n' > "$TMP_SANDBOX/work/sample.txt"
+          ./target/release/RaRust --ctx-add-quick "$TMP_SANDBOX/work/sample.txt"
+          test -f "$TMP_SANDBOX/work/sample.rar"
+          ./target/release/rarust-cli t -cfg- "$TMP_SANDBOX/work/sample.rar"
+          ./target/release/RaRust --ctx-extract-to-folder "$TMP_SANDBOX/work/sample.rar"
+          cmp "$TMP_SANDBOX/work/sample.txt" "$TMP_SANDBOX/work/sample/sample.txt"
+          ./target/release/RaRust --ctx-add-quick-zip "$TMP_SANDBOX/work/sample.txt"
+          test -f "$TMP_SANDBOX/work/sample.zip"
+          ./target/release/rarust-cli t -cfg- "$TMP_SANDBOX/work/sample.zip"
+
+          ./target/release/RaRust --apply-shell-integration --scope user
+          test -f "$XDG_DATA_HOME/applications/rarust.desktop"
+          test -f "$XDG_DATA_HOME/icons/hicolor/128x128/apps/rarust.png"
+          ./target/release/RaRust --apply-shell-integration --scope user --remove
+          test ! -f "$XDG_DATA_HOME/applications/rarust.desktop"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rarust-linux-x86_64
+          path: |
+            dist/RaRust-linux-x86_64.tar.gz
+            dist/RaRust-linux-x86_64.deb
+            dist/rarust-cli-linux-x86_64
+
+  windows:
+    name: Windows (windows-latest)
+    needs: lint
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure MinGW-w64 toolchain is on PATH
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\ProgramData\mingw64\mingw64\bin",
+            "C:\mingw64\bin",
+            "C:\msys64\mingw64\bin"
+          )
+          $picked = $null
+          foreach ($dir in $candidates) {
+            if ((Test-Path (Join-Path $dir "gcc.exe")) -and (Test-Path (Join-Path $dir "windres.exe"))) {
+              $picked = $dir
+              break
+            }
+          }
+          if (-not $picked) {
+            Write-Host "Installing mingw-w64 via Chocolatey..."
+            choco install -y mingw
+            foreach ($dir in $candidates) {
+              if ((Test-Path (Join-Path $dir "gcc.exe")) -and (Test-Path (Join-Path $dir "windres.exe"))) {
+                $picked = $dir
+                break
+              }
+            }
+          }
+          if (-not $picked) {
+            throw "MinGW-w64 (gcc.exe + windres.exe) not found after setup"
+          }
+          $picked | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $picked "gcc.exe") --version
+
+      - name: Setup Rust toolchain (stable-x86_64-pc-windows-gnu)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-gnu
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build SFX stub for core integration tests
+        shell: pwsh
+        run: cargo build -p rarust-sfx --locked
+
+      - name: Run workspace tests
+        shell: pwsh
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Build and package Windows release artifacts
+        shell: pwsh
+        run: |
+          ./packaging/windows/build_release.ps1
+          if (-not (Test-Path "dist/RaRust-Setup-x64.exe")) { throw "Missing dist/RaRust-Setup-x64.exe" }
+          if (-not (Test-Path "dist/RaRust-windows-x64-portable.zip")) { throw "Missing dist/RaRust-windows-x64-portable.zip" }
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rarust-windows-x64
+          path: |
+            dist/RaRust-Setup-x64.exe
+            dist/RaRust-windows-x64-portable.zip

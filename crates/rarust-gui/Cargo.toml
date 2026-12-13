@@ -1,0 +1,42 @@
+[package]
+name = "rarust-gui"
+version.workspace = true
+edition.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "RaRust"
+path = "src/main.rs"
+
+[dependencies]
+rarust-core.workspace = true
+rarust-rar5.workspace = true
+rarust-cli.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_extras.workspace = true
+rfd.workspace = true
+image.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+arboard.workspace = true
+anyhow.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+egui-winit = { version = "0.38.0", default-features = false, features = ["x11", "wayland"] }
+egui_glow = { version = "0.38.0", default-features = false, features = ["x11", "wayland"] }
+glutin = { version = "0.32.3", default-features = false, features = ["x11", "glx", "wayland"] }
+glutin-winit = { version = "0.5.0", default-features = false, features = ["x11", "glx", "wayland"] }
+winit = { version = "0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+
+[build-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }

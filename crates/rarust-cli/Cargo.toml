@@ -1,0 +1,23 @@
+[package]
+name = "rarust-cli"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "rarust_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rarust-cli"
+path = "src/main.rs"
+
+[dependencies]
+rarust-core.workspace = true
+rarust-rar5.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+globset.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "rarust-sfx"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+unrar-rs.workspace = true
+zip.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+] }

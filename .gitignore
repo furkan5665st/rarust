@@ -1,0 +1,16 @@
+/target/
+/target-win/
+/target-*/
+/dist/
+**/__pycache__/
+*.pyc
+*.pyo
+*.exe
+*.dll
+*.pdb
+*.tmp
+*.bak
+*.rs.bk
+*.swp
+.DS_Store
+Thumbs.db
