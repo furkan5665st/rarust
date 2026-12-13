@@ -476,7 +476,7 @@ impl SimpleManagersState {
                 .open(&mut open)
                 .default_width(500.0)
                 .show(ctx, |ui| {
-                    ui.heading("RaRust 7.23");
+                    ui.heading("RaRust 1.0");
                     ui.separator();
                     ui.label(tr(lang, "ui_help_body"));
                     if ui.button(tr(lang, "close")).clicked() {
@@ -500,7 +500,7 @@ impl SimpleManagersState {
                         ui.image(egui::load::SizedTexture::new(banner.id(), egui::vec2(440.0, 110.0)));
                     }
                     ui.add_space(6.0);
-                    ui.heading("RaRust 7.23 (64-bit Rust Edition)");
+                    ui.heading("RaRust 1.0 (64-bit Rust Edition)");
                     ui.label("RAR5 / ZIP / 7Z / TAR / CAB / LZH / ARJ / ISO / UUE");
                     ui.weak(tr(lang, "ui_about_desc"));
                     ui.separator();

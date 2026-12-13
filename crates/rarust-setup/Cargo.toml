@@ -40,6 +40,3 @@ winit = { version = "0.30.13", default-features = false, features = ["x11", "way
 
 [dev-dependencies]
 tempfile.workspace = true
-
-[build-dependencies]
-image = { version = "0.25.10", default-features = false, features = ["png"] }

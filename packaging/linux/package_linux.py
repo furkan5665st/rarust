@@ -3,14 +3,12 @@ import argparse
 import gzip
 import hashlib
 import io
-import math
 import os
 import shutil
 import struct
 import sys
 import tarfile
 import time
-import zlib
 from pathlib import Path
 
 ARCHIVE_MIMES = (
@@ -28,83 +26,6 @@ ARCHIVE_MIMES = (
 )
 
 ARCHIVE_EXTS = "rar;zip;7z;tar;gz;tgz;bz2;tbz2;xz;txz;zst;tzst;cab;lzh;arj;iso;lz;uue;"
-
-
-def blend_pixel(buf, w, h, x, y, r, g, b, a):
-    if x < 0 or y < 0 or x >= w or y >= h or a <= 0.0:
-        return
-    idx = (y * w + x) * 4
-    a = max(0.0, min(1.0, a))
-    inv = 1.0 - a
-    buf[idx] = round(r * a + buf[idx] * inv)
-    buf[idx + 1] = round(g * a + buf[idx + 1] * inv)
-    buf[idx + 2] = round(b * a + buf[idx + 2] * inv)
-    oa = a + (buf[idx + 3] / 255.0) * inv
-    buf[idx + 3] = round(oa * 255.0)
-
-
-def fill_rrect(buf, w, h, x0, y0, x1, y1, rad, c1, c2):
-    min_x = max(0, math.floor(x0))
-    max_x = min(w - 1, math.ceil(x1))
-    min_y = max(0, math.floor(y0))
-    max_y = min(h - 1, math.ceil(y1))
-    ht = max(1.0, y1 - y0)
-    for py in range(min_y, max_y + 1):
-        cy = py + 0.5
-        t = max(0.0, min(1.0, (cy - y0) / ht))
-        r = int(c1[0] * (1.0 - t) + c2[0] * t)
-        g = int(c1[1] * (1.0 - t) + c2[1] * t)
-        b = int(c1[2] * (1.0 - t) + c2[2] * t)
-        if cy < y0 + rad:
-            qy = y0 + rad - cy
-        elif cy > y1 - rad:
-            qy = cy - (y1 - rad)
-        else:
-            qy = 0.0
-        for px in range(min_x, max_x + 1):
-            cx = px + 0.5
-            if cx < x0 + rad:
-                qx = x0 + rad - cx
-            elif cx > x1 - rad:
-                qx = cx - (x1 - rad)
-            else:
-                qx = 0.0
-            if qx > 0.0 and qy > 0.0:
-                dist = math.hypot(qx, qy) - rad
-            else:
-                dist = max(x0 - cx, cx - x1, y0 - cy, cy - y1)
-            if dist < 0.7:
-                cov = max(0.0, min(1.0, 0.7 - dist))
-                blend_pixel(buf, w, h, px, py, r, g, b, cov)
-
-
-def render_rarust_png(size: int) -> bytes:
-    buf = bytearray(size * size * 4)
-    s = float(size)
-    fill_rrect(buf, size, size, s * 0.14, s * 0.78, s * 0.88, s * 0.90, s * 0.06, (20, 20, 20), (0, 0, 0))
-    fill_rrect(buf, size, size, s * 0.10, s * 0.62, s * 0.86, s * 0.86, s * 0.05, (68, 178, 92), (36, 124, 58))
-    fill_rrect(buf, size, size, s * 0.22, s * 0.67, s * 0.82, s * 0.81, s * 0.03, (244, 240, 224), (220, 212, 192))
-    fill_rrect(buf, size, size, s * 0.14, s * 0.38, s * 0.88, s * 0.61, s * 0.05, (56, 146, 228), (26, 94, 176))
-    fill_rrect(buf, size, size, s * 0.26, s * 0.43, s * 0.84, s * 0.56, s * 0.03, (246, 244, 232), (224, 218, 200))
-    fill_rrect(buf, size, size, s * 0.12, s * 0.13, s * 0.84, s * 0.37, s * 0.05, (214, 72, 92), (156, 36, 56))
-    fill_rrect(buf, size, size, s * 0.24, s * 0.18, s * 0.80, s * 0.32, s * 0.03, (248, 244, 234), (228, 220, 204))
-    fill_rrect(buf, size, size, s * 0.42, s * 0.08, s * 0.58, s * 0.90, s * 0.03, (154, 96, 46), (102, 58, 24))
-    fill_rrect(buf, size, size, s * 0.38, s * 0.40, s * 0.62, s * 0.59, s * 0.04, (252, 208, 66), (212, 148, 24))
-    fill_rrect(buf, size, size, s * 0.44, s * 0.45, s * 0.56, s * 0.54, s * 0.02, (124, 74, 34), (96, 54, 22))
-
-    raw = bytearray()
-    stride = size * 4
-    for y in range(size):
-        raw.append(0)
-        raw.extend(buf[y * stride : (y + 1) * stride])
-
-    def png_chunk(ctype: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    idat = zlib.compress(bytes(raw), 9)
-    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", idat) + png_chunk(b"IEND", b"")
 
 
 def verify_linux_elf(path: Path):
@@ -306,7 +227,13 @@ def main():
     install_sh = read_lf(pkg_dir / "install.sh")
     uninstall_sh = read_lf(pkg_dir / "uninstall.sh")
 
-    icons = {sz: render_rarust_png(sz) for sz in (64, 128, 256)}
+    assets_dir = repo_root / "assets"
+    icons = {}
+    for sz in (64, 128, 256):
+        icon_file = assets_dir / f"icon-{sz}.png"
+        if not icon_file.is_file():
+            raise SystemExit(f"ERROR: missing brand icon asset: {icon_file}")
+        icons[sz] = icon_file.read_bytes()
     mtime = int(time.time())
 
     gui_bytes = gui_bin.read_bytes()
@@ -325,6 +252,12 @@ def main():
     with tarfile.open(tar_path, "w:gz", format=tarfile.GNU_FORMAT) as tf:
         add_tar_dir(tf, root_name, 0o755, mtime)
         add_tar_dir(tf, f"{root_name}/icons", 0o755, mtime)
+        add_tar_dir(tf, f"{root_name}/share", 0o755, mtime)
+        add_tar_dir(tf, f"{root_name}/share/icons", 0o755, mtime)
+        add_tar_dir(tf, f"{root_name}/share/icons/hicolor", 0o755, mtime)
+        for sz in sorted(icons):
+            add_tar_dir(tf, f"{root_name}/share/icons/hicolor/{sz}x{sz}", 0o755, mtime)
+            add_tar_dir(tf, f"{root_name}/share/icons/hicolor/{sz}x{sz}/apps", 0o755, mtime)
         add_tar_bytes(tf, f"{root_name}/RaRust", gui_bytes, 0o755, mtime)
         add_tar_bytes(tf, f"{root_name}/rarust-cli", cli_bytes, 0o755, mtime)
         add_tar_bytes(tf, f"{root_name}/rarust-sfx", sfx_bytes, 0o755, mtime)
@@ -335,6 +268,13 @@ def main():
         add_tar_bytes(tf, f"{root_name}/README.txt", README_TXT, 0o644, mtime)
         for sz, png in icons.items():
             add_tar_bytes(tf, f"{root_name}/icons/rarust-{sz}.png", png, 0o644, mtime)
+            add_tar_bytes(
+                tf,
+                f"{root_name}/share/icons/hicolor/{sz}x{sz}/apps/rarust.png",
+                png,
+                0o644,
+                mtime,
+            )
 
     data_buf = io.BytesIO()
     md5_lines = []

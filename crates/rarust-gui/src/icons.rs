@@ -164,12 +164,29 @@ impl IconSet {
     }
 }
 
+const BRAND_LOGO_PNG: &[u8] = include_bytes!("../../../assets/icon-128.png");
+
+fn brand_logo_rgba(size: u32) -> Vec<u8> {
+    let s = size.max(1);
+    let img = image::load_from_memory(BRAND_LOGO_PNG)
+        .expect("valid embedded assets/icon-128.png")
+        .to_rgba8();
+    if img.width() == s && img.height() == s {
+        return img.into_raw();
+    }
+    image::imageops::resize(&img, s, s, image::imageops::FilterType::Lanczos3).into_raw()
+}
+
 pub fn app_window_icon_data() -> Arc<egui::IconData> {
-    let rgba = render_icon_rgba(IconId::Add, 64);
+    let img = image::load_from_memory(BRAND_LOGO_PNG)
+        .expect("valid embedded assets/icon-128.png")
+        .to_rgba8();
+    let width = img.width();
+    let height = img.height();
     Arc::new(egui::IconData {
-        rgba,
-        width: 64,
-        height: 64,
+        rgba: img.into_raw(),
+        width,
+        height,
     })
 }
 
@@ -353,7 +370,7 @@ pub fn render_icon_rgba(id: IconId, size: u32) -> Vec<u8> {
     let f = size as f32;
     let pad = (f * 0.022).max(1.0);
     match id {
-        IconId::Add | IconId::Archive => draw_book_stack(&mut b, size, true),
+        IconId::Add | IconId::Archive => return brand_logo_rgba(size),
         IconId::Extract => draw_book_stack(&mut b, size, false),
         IconId::ExtractTo => {
             rrect_outline(&mut b, size, size, f * 0.12, f * 0.22, f * 0.48, f * 0.40, f * 0.05, [186, 224, 255], [134, 188, 242], [44, 90, 148], pad);
@@ -535,7 +552,7 @@ pub fn render_about_banner(w: u32, h: u32) -> Vec<u8> {
         line_seg(&mut b, w, h, w as f32 * 0.72 - half, ry, w as f32 * 0.72 + half, ry, 2.0, [250, 198, 92]);
     }
     let book_sz = h.saturating_sub(16);
-    let books = render_icon_rgba(IconId::Add, book_sz);
+    let books = brand_logo_rgba(book_sz);
     for by in 0..book_sz {
         for bx in 0..book_sz {
             let si = ((by * book_sz + bx) * 4) as usize;

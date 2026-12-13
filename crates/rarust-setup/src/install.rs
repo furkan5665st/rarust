@@ -15,8 +15,8 @@ use crate::payload::{
     extract_from_source_dir, extract_payload_to, read_embedded_payload, write_clean_stub,
 };
 
-pub const APP_DISPLAY_NAME: &str = "RaRust 7.23";
-pub const APP_VERSION: &str = "7.23";
+pub const APP_DISPLAY_NAME: &str = "RaRust 1.0";
+pub const APP_VERSION: &str = "1.0.0";
 pub const APP_PUBLISHER: &str = "RaRust";
 pub const MANIFEST_FILENAME: &str = "install_manifest.json";
 pub const ICON_FILENAME: &str = "RaRust.ico";

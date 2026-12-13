@@ -360,7 +360,7 @@ fn apply_switch(st: &mut CliState, sw: &str) -> Result<(), String> {
         return Ok(());
     }
     if body == "iver" {
-        println!("RaRust CLI 7.23-compat (RAR5 / ZIP / 7Z / TAR engine)");
+        println!("RaRust CLI 1.0.0 (RAR5 / ZIP / 7Z / TAR engine)");
         return Ok(());
     }
     if body == "inul" {
@@ -916,7 +916,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         }
         if !stop_switches && is_switch_token(tok) {
             if st.command.is_empty() && tok == "-iver" {
-                println!("RaRust CLI 7.23-compat (RAR5 / ZIP / 7Z / TAR engine)");
+                println!("RaRust CLI 1.0.0 (RAR5 / ZIP / 7Z / TAR engine)");
                 return exit_code::SUCCESS;
             }
             if let Err(err) = apply_switch(&mut st, tok) {

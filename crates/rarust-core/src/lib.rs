@@ -3,6 +3,7 @@ pub mod config;
 pub mod format;
 pub mod formats_io;
 pub mod logger;
+pub mod os_shell_ux;
 pub mod passwords;
 pub mod power;
 pub mod security;

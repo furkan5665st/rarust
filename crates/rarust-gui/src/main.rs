@@ -348,7 +348,7 @@ fn main() {
     }
 
     let viewport = egui::ViewportBuilder::default()
-        .with_title("RaRust 7.23")
+        .with_title("RaRust 1.0")
         .with_inner_size([1120.0, 720.0])
         .with_min_inner_size([640.0, 420.0])
         .with_icon(app_window_icon_data());

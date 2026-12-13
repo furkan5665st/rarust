@@ -1,8 +1,9 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flate2::Compression;
+use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use serde::{Deserialize, Serialize};
 
@@ -829,236 +830,198 @@ pub fn copy_or_move_paths(
     Ok(total)
 }
 
-fn icon_blend_pixel(
-    buf: &mut [u8],
-    w: u32,
-    h: u32,
-    x: i32,
-    y: i32,
-    col: [u8; 3],
-    a: f32,
-) {
-    if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 || a <= 0.0 {
-        return;
-    }
-    let idx = ((y as u32 * w + x as u32) * 4) as usize;
-    let a = a.clamp(0.0, 1.0);
-    let inv = 1.0 - a;
-    buf[idx] = (col[0] as f32 * a + buf[idx] as f32 * inv).round() as u8;
-    buf[idx + 1] = (col[1] as f32 * a + buf[idx + 1] as f32 * inv).round() as u8;
-    buf[idx + 2] = (col[2] as f32 * a + buf[idx + 2] as f32 * inv).round() as u8;
-    let out_a = a + (buf[idx + 3] as f32 / 255.0) * inv;
-    buf[idx + 3] = (out_a * 255.0).round() as u8;
-}
+const EMBEDDED_RARUST_ICO: &[u8] = include_bytes!("../../../assets/rarust.ico");
+const EMBEDDED_RARUST_PNG_64: &[u8] = include_bytes!("../../../assets/icon-64.png");
+const EMBEDDED_RARUST_PNG_128: &[u8] = include_bytes!("../../../assets/icon-128.png");
+const EMBEDDED_RARUST_PNG_256: &[u8] = include_bytes!("../../../assets/icon-256.png");
 
-fn icon_rrect(
-    buf: &mut [u8],
-    w: u32,
-    h: u32,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    rad: f32,
-    c1: [u8; 3],
-    c2: [u8; 3],
-) {
-    let min_x = x0.floor().max(0.0) as i32;
-    let max_x = x1.ceil().min((w - 1) as f32) as i32;
-    let min_y = y0.floor().max(0.0) as i32;
-    let max_y = y1.ceil().min((h - 1) as f32) as i32;
-    let ht = (y1 - y0).max(1.0);
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let cx = x as f32 + 0.5;
-            let cy = y as f32 + 0.5;
-            let qx = if cx < x0 + rad {
-                x0 + rad - cx
-            } else if cx > x1 - rad {
-                cx - (x1 - rad)
-            } else {
-                0.0
-            };
-            let qy = if cy < y0 + rad {
-                y0 + rad - cy
-            } else if cy > y1 - rad {
-                cy - (y1 - rad)
-            } else {
-                0.0
-            };
-            let d = if qx > 0.0 && qy > 0.0 {
-                (qx * qx + qy * qy).sqrt() - rad
-            } else {
-                (x0 - cx).max(cx - x1).max(y0 - cy).max(cy - y1)
-            };
-            if d < 0.7 {
-                let cov = (0.7 - d).clamp(0.0, 1.0);
-                let t = ((cy - y0) / ht).clamp(0.0, 1.0);
-                let col = [
-                    (c1[0] as f32 * (1.0 - t) + c2[0] as f32 * t) as u8,
-                    (c1[1] as f32 * (1.0 - t) + c2[1] as f32 * t) as u8,
-                    (c1[2] as f32 * (1.0 - t) + c2[2] as f32 * t) as u8,
-                ];
-                icon_blend_pixel(buf, w, h, x, y, col, cov);
+fn extract_ico_png_frame(size: u32) -> Option<&'static [u8]> {
+    if EMBEDDED_RARUST_ICO.len() < 6 {
+        return None;
+    }
+    let count = u16::from_le_bytes([EMBEDDED_RARUST_ICO[4], EMBEDDED_RARUST_ICO[5]]) as usize;
+    for i in 0..count {
+        let off = 6 + i * 16;
+        if off + 16 > EMBEDDED_RARUST_ICO.len() {
+            break;
+        }
+        let w = if EMBEDDED_RARUST_ICO[off] == 0 {
+            256
+        } else {
+            EMBEDDED_RARUST_ICO[off] as u32
+        };
+        let h = if EMBEDDED_RARUST_ICO[off + 1] == 0 {
+            256
+        } else {
+            EMBEDDED_RARUST_ICO[off + 1] as u32
+        };
+        let data_len = u32::from_le_bytes([
+            EMBEDDED_RARUST_ICO[off + 8],
+            EMBEDDED_RARUST_ICO[off + 9],
+            EMBEDDED_RARUST_ICO[off + 10],
+            EMBEDDED_RARUST_ICO[off + 11],
+        ]) as usize;
+        let data_off = u32::from_le_bytes([
+            EMBEDDED_RARUST_ICO[off + 12],
+            EMBEDDED_RARUST_ICO[off + 13],
+            EMBEDDED_RARUST_ICO[off + 14],
+            EMBEDDED_RARUST_ICO[off + 15],
+        ]) as usize;
+        if w == size && h == size && data_off + data_len <= EMBEDDED_RARUST_ICO.len() {
+            let slice = &EMBEDDED_RARUST_ICO[data_off..data_off + data_len];
+            if slice.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+                return Some(slice);
             }
         }
     }
+    None
 }
 
-fn icon_rrect_outline(
-    buf: &mut [u8],
-    w: u32,
-    h: u32,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    rad: f32,
-    c1: [u8; 3],
-    c2: [u8; 3],
-    border: [u8; 3],
-    pad: f32,
-) {
-    icon_rrect(
-        buf,
-        w,
-        h,
-        x0 - pad,
-        y0 - pad,
-        x1 + pad,
-        y1 + pad,
-        rad + pad,
-        border,
-        border,
-    );
-    icon_rrect(buf, w, h, x0, y0, x1, y1, rad, c1, c2);
+fn paeth_predictor(a: u8, b: u8, c: u8) -> u8 {
+    let p = a as i32 + b as i32 - c as i32;
+    let pa = (p - a as i32).abs();
+    let pb = (p - b as i32).abs();
+    let pc = (p - c as i32).abs();
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+fn decode_rgba_png(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    if png.len() < 33 || &png[..8] != &[137, 80, 78, 71, 13, 10, 26, 10] {
+        return None;
+    }
+    let mut pos = 8usize;
+    let mut width = 0u32;
+    let mut height = 0u32;
+    let mut idat = Vec::new();
+    while pos + 12 <= png.len() {
+        let len = u32::from_be_bytes([png[pos], png[pos + 1], png[pos + 2], png[pos + 3]]) as usize;
+        let tag = &png[pos + 4..pos + 8];
+        let data_start = pos + 8;
+        let data_end = data_start.checked_add(len)?;
+        if data_end + 4 > png.len() {
+            return None;
+        }
+        let chunk = &png[data_start..data_end];
+        if tag == b"IHDR" && chunk.len() == 13 {
+            width = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            height = u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+            if chunk[8] != 8 || chunk[9] != 6 || chunk[12] != 0 {
+                return None;
+            }
+        } else if tag == b"IDAT" {
+            idat.extend_from_slice(chunk);
+        } else if tag == b"IEND" {
+            break;
+        }
+        pos = data_end + 4;
+    }
+    if width == 0 || height == 0 || idat.is_empty() {
+        return None;
+    }
+    let stride = (width as usize) * 4;
+    let mut dec = ZlibDecoder::new(idat.as_slice());
+    let mut raw = Vec::new();
+    dec.read_to_end(&mut raw).ok()?;
+    if raw.len() != (stride + 1) * (height as usize) {
+        return None;
+    }
+    let mut rgba = vec![0u8; stride * (height as usize)];
+    for y in 0..height as usize {
+        let row_in = &raw[y * (stride + 1)..(y + 1) * (stride + 1)];
+        let filter = row_in[0];
+        let scan = &row_in[1..];
+        let cur_start = y * stride;
+        for i in 0..stride {
+            let x = scan[i];
+            let a = if i >= 4 { rgba[cur_start + i - 4] } else { 0 };
+            let b = if y > 0 { rgba[(y - 1) * stride + i] } else { 0 };
+            let c = if y > 0 && i >= 4 {
+                rgba[(y - 1) * stride + i - 4]
+            } else {
+                0
+            };
+            rgba[cur_start + i] = match filter {
+                0 => x,
+                1 => x.wrapping_add(a),
+                2 => x.wrapping_add(b),
+                3 => x.wrapping_add(((a as u16 + b as u16) >> 1) as u8),
+                4 => x.wrapping_add(paeth_predictor(a, b, c)),
+                _ => return None,
+            };
+        }
+    }
+    Some((width, height, rgba))
+}
+
+fn resize_rgba_premul(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (dw * dh * 4) as usize];
+    for dy in 0..dh {
+        let sy_f = ((dy as f32 + 0.5) * sh as f32 / dh as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
+        let y0 = sy_f.floor() as u32;
+        let y1 = (y0 + 1).min(sh - 1);
+        let fy = sy_f - y0 as f32;
+        for dx in 0..dw {
+            let sx_f =
+                ((dx as f32 + 0.5) * sw as f32 / dw as f32 - 0.5).clamp(0.0, (sw - 1) as f32);
+            let x0 = sx_f.floor() as u32;
+            let x1 = (x0 + 1).min(sw - 1);
+            let fx = sx_f - x0 as f32;
+
+            let weights = [
+                (x0, y0, (1.0 - fx) * (1.0 - fy)),
+                (x1, y0, fx * (1.0 - fy)),
+                (x0, y1, (1.0 - fx) * fy),
+                (x1, y1, fx * fy),
+            ];
+            let mut pr = 0.0f32;
+            let mut pg = 0.0f32;
+            let mut pb = 0.0f32;
+            let mut pa = 0.0f32;
+            for (sx, sy, w) in weights {
+                let idx = ((sy * sw + sx) * 4) as usize;
+                let a = src[idx + 3] as f32 / 255.0;
+                pr += (src[idx] as f32) * a * w;
+                pg += (src[idx + 1] as f32) * a * w;
+                pb += (src[idx + 2] as f32) * a * w;
+                pa += a * w;
+            }
+            let out_idx = ((dy * dw + dx) * 4) as usize;
+            if pa > 1e-4 {
+                out[out_idx] = (pr / pa).clamp(0.0, 255.0).round() as u8;
+                out[out_idx + 1] = (pg / pa).clamp(0.0, 255.0).round() as u8;
+                out[out_idx + 2] = (pb / pa).clamp(0.0, 255.0).round() as u8;
+                out[out_idx + 3] = (pa * 255.0).clamp(0.0, 255.0).round() as u8;
+            }
+        }
+    }
+    out
 }
 
 pub fn render_rarust_icon_rgba(size: u32) -> Vec<u8> {
     let s = size.max(16);
-    let mut buf = vec![0u8; (s * s * 4) as usize];
-    let f = s as f32;
-    let pad = (f * 0.024).max(1.0);
-
-    icon_rrect_outline(
-        &mut buf,
-        s,
-        s,
-        f * 0.14,
-        f * 0.63,
-        f * 0.88,
-        f * 0.88,
-        f * 0.05,
-        [62, 186, 86],
-        [28, 128, 48],
-        [24, 64, 34],
-        pad,
-    );
-    icon_rrect(
-        &mut buf,
-        s,
-        s,
-        f * 0.25,
-        f * 0.68,
-        f * 0.83,
-        f * 0.83,
-        f * 0.025,
-        [250, 248, 238],
-        [220, 214, 198],
-    );
-    icon_rrect_outline(
-        &mut buf,
-        s,
-        s,
-        f * 0.15,
-        f * 0.37,
-        f * 0.89,
-        f * 0.62,
-        f * 0.05,
-        [54, 142, 232],
-        [24, 86, 176],
-        [20, 48, 92],
-        pad,
-    );
-    icon_rrect(
-        &mut buf,
-        s,
-        s,
-        f * 0.26,
-        f * 0.42,
-        f * 0.84,
-        f * 0.57,
-        f * 0.025,
-        [252, 250, 242],
-        [224, 220, 206],
-    );
-    icon_rrect_outline(
-        &mut buf,
-        s,
-        s,
-        f * 0.11,
-        f * 0.11,
-        f * 0.85,
-        f * 0.36,
-        f * 0.05,
-        [218, 62, 108],
-        [156, 26, 62],
-        [86, 18, 38],
-        pad,
-    );
-    icon_rrect(
-        &mut buf,
-        s,
-        s,
-        f * 0.22,
-        f * 0.16,
-        f * 0.80,
-        f * 0.31,
-        f * 0.025,
-        [252, 248, 240],
-        [228, 222, 208],
-    );
-    icon_rrect_outline(
-        &mut buf,
-        s,
-        s,
-        f * 0.43,
-        f * 0.08,
-        f * 0.57,
-        f * 0.90,
-        f * 0.03,
-        [158, 96, 44],
-        [98, 52, 20],
-        [56, 30, 12],
-        pad * 0.8,
-    );
-    icon_rrect_outline(
-        &mut buf,
-        s,
-        s,
-        f * 0.38,
-        f * 0.39,
-        f * 0.62,
-        f * 0.60,
-        f * 0.04,
-        [255, 218, 86],
-        [216, 148, 22],
-        [116, 76, 14],
-        pad * 0.8,
-    );
-    icon_rrect(
-        &mut buf,
-        s,
-        s,
-        f * 0.44,
-        f * 0.45,
-        f * 0.56,
-        f * 0.54,
-        f * 0.02,
-        [118, 68, 28],
-        [86, 46, 16],
-    );
-    buf
+    let exact_png = match s {
+        64 => Some(EMBEDDED_RARUST_PNG_64),
+        128 => Some(EMBEDDED_RARUST_PNG_128),
+        256 => Some(EMBEDDED_RARUST_PNG_256),
+        _ => extract_ico_png_frame(s),
+    };
+    if let Some(bytes) = exact_png {
+        if let Some((w, h, rgba)) = decode_rgba_png(bytes) {
+            if w == s && h == s {
+                return rgba;
+            }
+        }
+    }
+    if let Some((w, h, rgba)) = decode_rgba_png(EMBEDDED_RARUST_PNG_256) {
+        return resize_rgba_premul(&rgba, w, h, s, s);
+    }
+    vec![0u8; (s * s * 4) as usize]
 }
 
 fn push_png_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
@@ -1074,6 +1037,16 @@ fn push_png_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
 
 pub fn encode_rarust_icon_png(size: u32) -> Vec<u8> {
     let s = size.max(16);
+    match s {
+        64 => return EMBEDDED_RARUST_PNG_64.to_vec(),
+        128 => return EMBEDDED_RARUST_PNG_128.to_vec(),
+        256 => return EMBEDDED_RARUST_PNG_256.to_vec(),
+        _ => {
+            if let Some(frame) = extract_ico_png_frame(s) {
+                return frame.to_vec();
+            }
+        }
+    }
     let rgba = render_rarust_icon_rgba(s);
     let mut raw_rows = Vec::with_capacity(((s * 4 + 1) * s) as usize);
     let stride = (s * 4) as usize;
@@ -1102,33 +1075,7 @@ pub fn encode_rarust_icon_png(size: u32) -> Vec<u8> {
 }
 
 pub fn encode_rarust_icon_ico() -> Vec<u8> {
-    let sizes = [16u32, 32, 48, 256];
-    let mut entries = Vec::with_capacity(sizes.len());
-    for sz in sizes {
-        entries.push((sz, encode_rarust_icon_png(sz)));
-    }
-    let mut ico = Vec::new();
-    ico.extend_from_slice(&0u16.to_le_bytes());
-    ico.extend_from_slice(&1u16.to_le_bytes());
-    ico.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-
-    let mut offset = 6 + entries.len() * 16;
-    for (sz, data) in &entries {
-        let dim = if *sz >= 256 { 0u8 } else { *sz as u8 };
-        ico.push(dim);
-        ico.push(dim);
-        ico.push(0);
-        ico.push(0);
-        ico.extend_from_slice(&1u16.to_le_bytes());
-        ico.extend_from_slice(&32u16.to_le_bytes());
-        ico.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        ico.extend_from_slice(&(offset as u32).to_le_bytes());
-        offset += data.len();
-    }
-    for (_, data) in entries {
-        ico.extend_from_slice(&data);
-    }
-    ico
+    EMBEDDED_RARUST_ICO.to_vec()
 }
 
 pub fn write_rarust_ico(path: &Path) -> anyhow::Result<()> {
@@ -1291,13 +1238,30 @@ mod tests {
 
     #[test]
     fn icon_encoders_produce_valid_png_and_ico_headers() {
-        let png = encode_rarust_icon_png(32);
-        assert!(png.len() > 64);
-        assert_eq!(&png[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
-        assert_eq!(&png[12..16], b"IHDR");
+        for sz in [16u32, 24, 32, 48, 64, 96, 128, 256] {
+            let png = encode_rarust_icon_png(sz);
+            assert!(png.len() > 64);
+            assert_eq!(&png[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+            assert_eq!(&png[12..16], b"IHDR");
+            let w = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+            let h = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+            assert_eq!((w, h), (sz, sz));
+        }
+
+        let rgba = render_rarust_icon_rgba(64);
+        assert_eq!(rgba.len(), 64 * 64 * 4);
+        assert!(rgba.chunks_exact(4).any(|p| p[3] == 255));
 
         let ico = encode_rarust_icon_ico();
         assert!(ico.len() > 100);
-        assert_eq!(&ico[..6], &[0, 0, 1, 0, 4, 0]);
+        assert_eq!(&ico[..6], &[0, 0, 1, 0, 7, 0]);
+        for i in 0..7usize {
+            let off = 6 + i * 16;
+            let len = u32::from_le_bytes([ico[off + 8], ico[off + 9], ico[off + 10], ico[off + 11]]) as usize;
+            let data_off = u32::from_le_bytes([ico[off + 12], ico[off + 13], ico[off + 14], ico[off + 15]]) as usize;
+            assert!(len > 100);
+            assert!(data_off + len <= ico.len());
+            assert_eq!(&ico[data_off..data_off + 8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+        }
     }
 }

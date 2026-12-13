@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -116,6 +116,8 @@ pub struct RaRustApp {
     marquee_current: Option<egui::Pos2>,
     marquee_ctrl_base: HashSet<usize>,
     marquee_active: bool,
+    file_icon_cache: HashMap<String, Option<egui::TextureHandle>>,
+    row_drag_origin: Option<(usize, egui::Pos2)>,
     sort_col: SortCol,
     sort_asc: bool,
     col_widths: [f32; 7],
@@ -203,6 +205,8 @@ impl RaRustApp {
             marquee_current: None,
             marquee_ctrl_base: HashSet::new(),
             marquee_active: false,
+            file_icon_cache: HashMap::new(),
+            row_drag_origin: None,
             clipboard_files: Vec::new(),
             clipboard_effect: ClipboardEffect::Copy,
             cut_disk_paths: Vec::new(),
@@ -939,6 +943,166 @@ impl RaRustApp {
             self.spawn_test_job(ctx, info.path.clone());
         } else if let Some(first_arc) = self.selected.iter().filter_map(|&i| self.rows.get(i)).find(|r| r.is_archive) {
             self.spawn_test_job(ctx, PathBuf::from(&first_arc.full_path_or_member));
+        }
+    }
+
+    fn resolve_file_icon_texture(
+        &mut self,
+        ctx: &egui::Context,
+        r: &DisplayRow,
+        in_arc: bool,
+    ) -> Option<egui::TextureId> {
+        let ext = Path::new(&r.name)
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        let cache_key = if !in_arc && matches!(ext.as_str(), "exe" | "ico" | "lnk") {
+            format!("file:{}", r.full_path_or_member)
+        } else if ext.is_empty() {
+            "ext:_none".to_string()
+        } else {
+            format!("ext:{ext}")
+        };
+        if let Some(cached) = self.file_icon_cache.get(&cache_key) {
+            return cached.as_ref().map(|t| t.id());
+        }
+        if self.file_icon_cache.len() > 1024 {
+            self.file_icon_cache.clear();
+        }
+        let disk_path = if !in_arc {
+            Some(Path::new(&r.full_path_or_member))
+        } else {
+            None
+        };
+        let img = if let Some((w, h, rgba)) =
+            rarust_core::os_shell_ux::load_file_icon_rgba(disk_path, &r.name, r.is_dir)
+        {
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba)
+        } else {
+            let rgba = rarust_core::os_shell_ux::render_extension_fallback_icon(&r.name, 32);
+            egui::ColorImage::from_rgba_unmultiplied([32, 32], &rgba)
+        };
+        let tex = ctx.load_texture(
+            format!("ficon_{cache_key}"),
+            img,
+            egui::TextureOptions::LINEAR,
+        );
+        let tid = tex.id();
+        self.file_icon_cache.insert(cache_key, Some(tex));
+        Some(tid)
+    }
+
+    fn row_icon_texture(
+        &mut self,
+        ctx: &egui::Context,
+        r: &DisplayRow,
+        in_arc: bool,
+    ) -> Option<egui::TextureId> {
+        if r.is_parent || r.is_dir {
+            self.icons.as_ref().and_then(|s| s.get(IconId::Folder)).map(|t| t.id())
+        } else if r.is_archive {
+            self.icons.as_ref().and_then(|s| s.get(IconId::Archive)).map(|t| t.id())
+        } else {
+            self.resolve_file_icon_texture(ctx, r, in_arc)
+                .or_else(|| self.icons.as_ref().and_then(|s| s.get(IconId::File)).map(|t| t.id()))
+        }
+    }
+
+    fn action_activate_row(&mut self, idx: usize) {
+        let Some(r) = self.rows.get(idx).cloned() else {
+            return;
+        };
+        if r.is_parent {
+            self.go_up();
+            return;
+        }
+        self.selected.clear();
+        self.selected.insert(idx);
+        self.last_clicked_row = Some(idx);
+        self.selection_anchor = Some(idx);
+
+        if let Some(ref info) = self.open_archive {
+            if r.is_dir {
+                self.archive_inner_dir = r.full_path_or_member;
+                self.refresh_listing();
+                return;
+            }
+            let arc_path = info.path.clone();
+            let pwd = self.resolve_archive_password(&arc_path);
+            let member = r.full_path_or_member.clone();
+            let prohibited = self.config.prohibited_extract_types.clone();
+            match stage_archive_entries_for_clipboard(
+                &arc_path,
+                &[member],
+                pwd.as_deref(),
+                &prohibited,
+                false,
+            ) {
+                Ok(staged) => {
+                    if let Some(staged_file) = staged.into_iter().next() {
+                        if is_known_archive_extension(&staged_file) {
+                            self.open_archive_path(&staged_file, true);
+                        } else if let Err(e) = rarust_core::os_shell_ux::open_with_os_default(&staged_file) {
+                            self.status_message = Some(format!("Launch failed: {e:#}"));
+                        }
+                    }
+                }
+                Err(e) => {
+                    self.status_message = Some(format!("Extract preview failed: {e:#}"));
+                }
+            }
+        } else {
+            let p = PathBuf::from(&r.full_path_or_member);
+            if r.is_dir {
+                self.navigate_disk(p, true);
+            } else if r.is_archive {
+                self.open_archive_path(&p, true);
+            } else if let Err(e) = rarust_core::os_shell_ux::open_with_os_default(&p) {
+                self.status_message = Some(format!("Open failed: {e:#}"));
+            }
+        }
+    }
+
+    fn trigger_outbound_drag(&mut self, ctx: &egui::Context) {
+        let in_arc = self.open_archive.is_some();
+        let paths = if let Some(ref info) = self.open_archive {
+            let members = self.selected_archive_members();
+            if members.is_empty() {
+                return;
+            }
+            let arc_path = info.path.clone();
+            let pwd = self.resolve_archive_password(&arc_path);
+            match stage_archive_entries_for_clipboard(
+                &arc_path,
+                &members,
+                pwd.as_deref(),
+                &self.config.prohibited_extract_types,
+                false,
+            ) {
+                Ok(staged) => staged,
+                Err(e) => {
+                    self.status_message = Some(format!("Drag extract failed: {e:#}"));
+                    return;
+                }
+            }
+        } else {
+            self.selected_disk_paths()
+        };
+        if paths.is_empty() {
+            return;
+        }
+        match rarust_core::os_shell_ux::start_drag_drop_files(&paths, !in_arc) {
+            Ok(moved) => {
+                if moved && !in_arc {
+                    self.refresh_listing();
+                    self.status_message = Some(format!("Moved {} item(s)", paths.len()));
+                }
+                ctx.request_repaint();
+            }
+            Err(e) => {
+                self.status_message = Some(format!("Drag-and-drop failed: {e:#}"));
+            }
         }
     }
 
@@ -1836,15 +2000,7 @@ impl RaRustApp {
         if enter {
             let focus_idx = self.last_clicked_row.or_else(|| self.selected.iter().copied().min());
             if let Some(idx) = focus_idx {
-                if let Some(r) = self.rows.get(idx).cloned() {
-                    if r.is_parent {
-                        self.go_up();
-                    } else {
-                        self.selected.clear();
-                        self.selected.insert(idx);
-                        self.action_view_selected(ctx);
-                    }
-                }
+                self.action_activate_row(idx);
             }
         }
         if !self.rows.is_empty() {
@@ -2537,16 +2693,18 @@ impl RaRustApp {
             );
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for (i, r) in self.rows.iter().enumerate() {
+                    let count = self.rows.len();
+                    for i in 0..count {
+                        let r = self.rows[i].clone();
                         let is_sel = self.selected.contains(&i);
-                        let lbl = if r.is_dir {
-                            format!("📁 {}", r.name)
-                        } else if r.is_archive {
-                            format!("📦 {}", r.name)
+                        let tex_id = self.row_icon_texture(ctx, &r, in_arc);
+                        let btn = if let Some(tid) = tex_id {
+                            let img = egui::Image::from_texture((tid, Vec2::splat(16.0)));
+                            egui::Button::image_and_text(img, &r.name).frame(false).selected(is_sel)
                         } else {
-                            r.name.clone()
+                            egui::Button::new(&r.name).frame(false).selected(is_sel)
                         };
-                        let resp = ui.add(egui::Button::new(lbl).frame(false).selected(is_sel));
+                        let resp = ui.add(btn);
                         visible_rows.push((i, resp.rect));
                         if self.scroll_to_row_idx == Some(i) {
                             ui.scroll_to_rect(resp.rect, None);
@@ -2916,16 +3074,7 @@ impl RaRustApp {
                             }
                         });
 
-                        let icon_id = if r.is_parent || r.is_dir {
-                            IconId::Folder
-                        } else if r.is_archive {
-                            IconId::Archive
-                        } else if r.is_encrypted {
-                            IconId::Encrypted
-                        } else {
-                            IconId::File
-                        };
-                        let tex_id = self.icons.as_ref().and_then(|s| s.get(icon_id)).map(|t| t.id());
+                        let tex_id = self.row_icon_texture(ctx, &r, in_arc);
 
                         for &(c_idx, x0, w, right_align) in &col_ranges {
                             let cell_rect = egui::Rect::from_min_max(
@@ -3049,13 +3198,14 @@ impl RaRustApp {
         }
 
         let modals_open = self.any_modal_open() || egui::Popup::is_any_open(ctx);
-        let (p_pressed, p_down, p_released, p_pos, ctrl_held) = ui.input(|inp| {
+        let (p_pressed, p_down, p_released, p_pos, ctrl_held, shift_held) = ui.input(|inp| {
             (
                 inp.pointer.primary_pressed(),
                 inp.pointer.primary_down(),
                 inp.pointer.primary_released(),
                 inp.pointer.interact_pos(),
                 inp.modifiers.ctrl || inp.modifiers.mac_cmd,
+                inp.modifiers.shift,
             )
         });
         let mut suppress_click = self.marquee_active;
@@ -3063,19 +3213,48 @@ impl RaRustApp {
             if p_pressed {
                 if let Some(pos) = p_pos {
                     if body_interact_rect.contains(pos) {
-                        self.marquee_start = Some(pos);
-                        self.marquee_current = Some(pos);
-                        self.marquee_active = false;
-                        self.marquee_ctrl_base = if ctrl_held {
-                            self.selected.clone()
+                        let hit_selected_row = visible_rows.iter().find_map(|&(idx, r_rect)| {
+                            if r_rect.contains(pos)
+                                && self.selected.contains(&idx)
+                                && self.rows.get(idx).is_some_and(|r| !r.is_parent)
+                            {
+                                Some(idx)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(drag_idx) = hit_selected_row.filter(|_| !ctrl_held && !shift_held) {
+                            self.row_drag_origin = Some((drag_idx, pos));
+                            self.marquee_start = None;
+                            self.marquee_current = None;
+                            self.marquee_active = false;
+                            self.marquee_ctrl_base.clear();
                         } else {
-                            HashSet::new()
-                        };
+                            self.row_drag_origin = None;
+                            self.marquee_start = Some(pos);
+                            self.marquee_current = Some(pos);
+                            self.marquee_active = false;
+                            self.marquee_ctrl_base = if ctrl_held {
+                                self.selected.clone()
+                            } else {
+                                HashSet::new()
+                            };
+                        }
                     }
                 }
             }
             if p_down {
-                if let (Some(start), Some(pos)) = (self.marquee_start, p_pos) {
+                if let (Some((_drag_idx, origin)), Some(pos)) = (self.row_drag_origin, p_pos) {
+                    if origin.distance(pos) > 5.0 {
+                        self.row_drag_origin = None;
+                        self.marquee_start = None;
+                        self.marquee_current = None;
+                        self.marquee_active = false;
+                        self.marquee_ctrl_base.clear();
+                        suppress_click = true;
+                        self.trigger_outbound_drag(ctx);
+                    }
+                } else if let (Some(start), Some(pos)) = (self.marquee_start, p_pos) {
                     self.marquee_current = Some(pos);
                     if !self.marquee_active && start.distance(pos) > 4.0 {
                         self.marquee_active = true;
@@ -3116,6 +3295,7 @@ impl RaRustApp {
             }
         }
         if p_released || !p_down || modals_open {
+            self.row_drag_origin = None;
             self.marquee_start = None;
             self.marquee_current = None;
             self.marquee_active = false;
@@ -3153,17 +3333,7 @@ impl RaRustApp {
         }
 
         if let Some(idx) = dbl_click_idx {
-            if let Some(r) = self.rows.get(idx).cloned() {
-                if r.is_parent {
-                    self.go_up();
-                } else {
-                    self.selected.clear();
-                    self.selected.insert(idx);
-                    self.last_clicked_row = Some(idx);
-                    self.selection_anchor = Some(idx);
-                    self.action_view_selected(ctx);
-                }
-            }
+            self.action_activate_row(idx);
         }
 
         if let Some(op) = ctx_clip_op {

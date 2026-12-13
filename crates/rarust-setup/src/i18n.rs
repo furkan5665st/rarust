@@ -135,9 +135,9 @@ pub fn context_menu_labels(lang: Language) -> ContextMenuLabels {
 
 fn tr_en(key: &'static str) -> &'static str {
     match key {
-        "window_title" => "RaRust 7.23 Setup",
-        "uninstall_window_title" => "Uninstall RaRust 7.23",
-        "header_title" => "RaRust 7.23 Setup",
+        "window_title" => "RaRust 1.0 Setup",
+        "uninstall_window_title" => "Uninstall RaRust 1.0",
+        "header_title" => "RaRust 1.0 Setup",
         "header_subtitle" => "Fast, native Rust archive manager",
         "uninstall_header_title" => "Uninstall RaRust",
         "uninstall_header_subtitle" => "Remove RaRust and its Windows integration cleanly",
@@ -221,9 +221,9 @@ fn tr_en(key: &'static str) -> &'static str {
 
 fn tr_tr(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 Kurulumu",
-        "uninstall_window_title" => "RaRust 7.23 Kaldırma",
-        "header_title" => "RaRust 7.23 Kurulumu",
+        "window_title" => "RaRust 1.0 Kurulumu",
+        "uninstall_window_title" => "RaRust 1.0 Kaldırma",
+        "header_title" => "RaRust 1.0 Kurulumu",
         "header_subtitle" => "Hızlı, yerel Rust arşiv yöneticisi",
         "uninstall_header_title" => "RaRust'ı Kaldır",
         "uninstall_header_subtitle" => "RaRust ve Windows bütünleştirmesini temizce kaldırın",
@@ -307,9 +307,9 @@ fn tr_tr(key: &'static str) -> Option<&'static str> {
 
 fn tr_de(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 Einrichtung",
-        "uninstall_window_title" => "RaRust 7.23 deinstallieren",
-        "header_title" => "RaRust 7.23 Einrichtung",
+        "window_title" => "RaRust 1.0 Einrichtung",
+        "uninstall_window_title" => "RaRust 1.0 deinstallieren",
+        "header_title" => "RaRust 1.0 Einrichtung",
         "header_subtitle" => "Schneller, nativer Rust-Archivmanager",
         "uninstall_header_title" => "RaRust deinstallieren",
         "uninstall_header_subtitle" => "RaRust und Windows-Integration sauber entfernen",
@@ -374,9 +374,9 @@ fn tr_de(key: &'static str) -> Option<&'static str> {
 
 fn tr_fr(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Installation de RaRust 7.23",
-        "uninstall_window_title" => "Désinstaller RaRust 7.23",
-        "header_title" => "Installation de RaRust 7.23",
+        "window_title" => "Installation de RaRust 1.0",
+        "uninstall_window_title" => "Désinstaller RaRust 1.0",
+        "header_title" => "Installation de RaRust 1.0",
         "header_subtitle" => "Gestionnaire d'archives natif rapide en Rust",
         "uninstall_header_title" => "Désinstaller RaRust",
         "badge_admin" => "Administrateur",
@@ -434,9 +434,9 @@ fn tr_fr(key: &'static str) -> Option<&'static str> {
 
 fn tr_es(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Instalación de RaRust 7.23",
-        "uninstall_window_title" => "Desinstalar RaRust 7.23",
-        "header_title" => "Instalación de RaRust 7.23",
+        "window_title" => "Instalación de RaRust 1.0",
+        "uninstall_window_title" => "Desinstalar RaRust 1.0",
+        "header_title" => "Instalación de RaRust 1.0",
         "header_subtitle" => "Gestor de archivos nativo y rápido en Rust",
         "badge_admin" => "Administrador",
         "scope_heading" => "Elige cómo instalar RaRust",
@@ -489,9 +489,9 @@ fn tr_es(key: &'static str) -> Option<&'static str> {
 
 fn tr_ru(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Установка RaRust 7.23",
-        "uninstall_window_title" => "Удаление RaRust 7.23",
-        "header_title" => "Установка RaRust 7.23",
+        "window_title" => "Установка RaRust 1.0",
+        "uninstall_window_title" => "Удаление RaRust 1.0",
+        "header_title" => "Установка RaRust 1.0",
         "header_subtitle" => "Быстрый архиватор на Rust",
         "badge_admin" => "Администратор",
         "scope_heading" => "Выберите способ установки",
@@ -537,9 +537,9 @@ fn tr_ru(key: &'static str) -> Option<&'static str> {
 
 fn tr_ja(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 セットアップ",
-        "uninstall_window_title" => "RaRust 7.23 のアンインストール",
-        "header_title" => "RaRust 7.23 セットアップ",
+        "window_title" => "RaRust 1.0 セットアップ",
+        "uninstall_window_title" => "RaRust 1.0 のアンインストール",
+        "header_title" => "RaRust 1.0 セットアップ",
         "header_subtitle" => "高速なネイティブ Rust アーカイブマネージャ",
         "badge_admin" => "管理者",
         "scope_heading" => "インストール方法を選択",
@@ -585,9 +585,9 @@ fn tr_ja(key: &'static str) -> Option<&'static str> {
 
 fn tr_zh_cn(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 安装程序",
-        "uninstall_window_title" => "卸载 RaRust 7.23",
-        "header_title" => "RaRust 7.23 安装程序",
+        "window_title" => "RaRust 1.0 安装程序",
+        "uninstall_window_title" => "卸载 RaRust 1.0",
+        "header_title" => "RaRust 1.0 安装程序",
         "header_subtitle" => "快速、原生的 Rust 压缩包管理器",
         "badge_admin" => "管理员",
         "scope_heading" => "选择安装方式",
@@ -633,9 +633,9 @@ fn tr_zh_cn(key: &'static str) -> Option<&'static str> {
 
 fn tr_zh_tw(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 安裝程式",
-        "uninstall_window_title" => "解除安裝 RaRust 7.23",
-        "header_title" => "RaRust 7.23 安裝程式",
+        "window_title" => "RaRust 1.0 安裝程式",
+        "uninstall_window_title" => "解除安裝 RaRust 1.0",
+        "header_title" => "RaRust 1.0 安裝程式",
         "badge_admin" => "系統管理員",
         "btn_restart_admin" => "以系統管理員身分重新啟動",
         "btn_switch_user" => "切換為目前使用者安裝",
@@ -657,8 +657,8 @@ fn tr_zh_tw(key: &'static str) -> Option<&'static str> {
 
 fn tr_pt(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Instalação do RaRust 7.23",
-        "uninstall_window_title" => "Desinstalar RaRust 7.23",
+        "window_title" => "Instalação do RaRust 1.0",
+        "uninstall_window_title" => "Desinstalar RaRust 1.0",
         "btn_restart_admin" => "Reiniciar como Administrador",
         "btn_switch_user" => "Mudar para instalação por usuário",
         "btn_install" => "Instalar",
@@ -679,8 +679,8 @@ fn tr_pt(key: &'static str) -> Option<&'static str> {
 
 fn tr_it(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Installazione di RaRust 7.23",
-        "uninstall_window_title" => "Disinstalla RaRust 7.23",
+        "window_title" => "Installazione di RaRust 1.0",
+        "uninstall_window_title" => "Disinstalla RaRust 1.0",
         "btn_restart_admin" => "Riavvia come amministratore",
         "btn_switch_user" => "Passa all'installazione utente",
         "btn_install" => "Installa",
@@ -701,8 +701,8 @@ fn tr_it(key: &'static str) -> Option<&'static str> {
 
 fn tr_ko(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 설치",
-        "uninstall_window_title" => "RaRust 7.23 제거",
+        "window_title" => "RaRust 1.0 설치",
+        "uninstall_window_title" => "RaRust 1.0 제거",
         "btn_restart_admin" => "관리자 권한으로 다시 시작",
         "btn_switch_user" => "현재 사용자 설치로 전환",
         "btn_install" => "설치",
@@ -723,8 +723,8 @@ fn tr_ko(key: &'static str) -> Option<&'static str> {
 
 fn tr_pl(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Instalator RaRust 7.23",
-        "uninstall_window_title" => "Odinstaluj RaRust 7.23",
+        "window_title" => "Instalator RaRust 1.0",
+        "uninstall_window_title" => "Odinstaluj RaRust 1.0",
         "btn_restart_admin" => "Uruchom ponownie jako administrator",
         "btn_switch_user" => "Przełącz na instalację użytkownika",
         "btn_install" => "Zainstaluj",
@@ -745,8 +745,8 @@ fn tr_pl(key: &'static str) -> Option<&'static str> {
 
 fn tr_nl(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "RaRust 7.23 Installatie",
-        "uninstall_window_title" => "RaRust 7.23 verwijderen",
+        "window_title" => "RaRust 1.0 Installatie",
+        "uninstall_window_title" => "RaRust 1.0 verwijderen",
         "btn_restart_admin" => "Opnieuw starten als administrator",
         "btn_switch_user" => "Overschakelen naar gebruikersinstallatie",
         "btn_install" => "Installeren",
@@ -767,8 +767,8 @@ fn tr_nl(key: &'static str) -> Option<&'static str> {
 
 fn tr_uk(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "Встановлення RaRust 7.23",
-        "uninstall_window_title" => "Видалення RaRust 7.23",
+        "window_title" => "Встановлення RaRust 1.0",
+        "uninstall_window_title" => "Видалення RaRust 1.0",
         "btn_restart_admin" => "Перезапустити від імені адміністратора",
         "btn_switch_user" => "Перейти на встановлення для користувача",
         "btn_install" => "Встановити",
@@ -789,8 +789,8 @@ fn tr_uk(key: &'static str) -> Option<&'static str> {
 
 fn tr_ar(key: &'static str) -> Option<&'static str> {
     Some(match key {
-        "window_title" => "تثبيت RaRust 7.23",
-        "uninstall_window_title" => "إلغاء تثبيت RaRust 7.23",
+        "window_title" => "تثبيت RaRust 1.0",
+        "uninstall_window_title" => "إلغاء تثبيت RaRust 1.0",
         "btn_restart_admin" => "إعادة التشغيل كمسؤول",
         "btn_switch_user" => "التبديل إلى تثبيت المستخدم الحالي",
         "btn_install" => "تثبيت",
@@ -815,7 +815,7 @@ mod tests {
 
     #[test]
     fn test_english_no_turkish_leak() {
-        assert_eq!(tr(Language::English, "window_title"), "RaRust 7.23 Setup");
+        assert_eq!(tr(Language::English, "window_title"), "RaRust 1.0 Setup");
         assert_eq!(tr(Language::English, "btn_install"), "Install");
         assert_eq!(tr(Language::English, "ctx_extract_here"), "Extract Here");
         assert_eq!(tr(Language::from_locale_tag("unknown"), "btn_install"), "Install");
